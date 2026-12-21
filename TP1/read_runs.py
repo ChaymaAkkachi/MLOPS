@@ -1,14 +1,13 @@
+import mlflow  # we reuse the MLflow module to READ the results
 
-import mlflow  # Reuse MLflow to read the results
-
-# Search for all runs in the experiment and sort by F1 score
-# DESC = descending order (best F1 score first)
+# search_runs returns all the runs of the experiment as a pandas table.
+# order_by sorts the rows: "metrics.f1 DESC" = f1 descending (best first)
 runs = mlflow.search_runs(
     experiment_names=["churn-prediction"],
     order_by=["metrics.f1 DESC"]
 )
 
-# Columns to display
+# Columns to display: run name, two parameters, two metrics
 columns = [
     "tags.mlflow.runName",
     "params.n_estimators",
@@ -16,23 +15,10 @@ columns = [
     "metrics.accuracy",
     "metrics.f1"
 ]
+print(runs[columns].to_string(index=False))  # index=False: without row numbers
 
-# Display the results without row numbers
-print(runs[columns].to_string(index=False))
-
-# The first row is the best run (highest F1 score)
-if not runs.empty:
-    best = runs.iloc[0]
-
-    print()
-
-    # Display the best run's name and first 8 characters of its ID
-    print(
-        "Best run:",
-        best["tags.mlflow.runName"],
-        "| id:",
-        best["run_id"][:8],
-        "..."
-    )
-else:
-    print("No runs found for the experiment 'churn-prediction'.")
+# The first row of the sorted table is the best run
+best = runs.iloc[0]
+print()
+# [:8]: we only display the first 8 characters of the run identifier
+print("Best run :", best["tags.mlflow.runName"], "| id :", best["run_id"][:8], "...")
