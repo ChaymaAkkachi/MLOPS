@@ -1,60 +1,38 @@
-
 # ===== 1. Import the libraries =====
 import mlflow
+import mlflow.sklearn
+import pandas as pd
 from mlflow import MlflowClient
+from sklearn.ensemble import RandomForestClassifier
 
-# ===== 2. Connect to the same database as Lab 3 =====
-# The mlflow.db file stores experiment and run information.
-mlflow.set_tracking_uri("sqlite:///mlflow.db")
+# ===== 2. Connect to the MLflow server launched by Docker Compose =====
+# From our machine, it is reachable on localhost thanks to the published port (5000)
+mlflow.set_tracking_uri("http://localhost:5000")
+mlflow.set_experiment("churn-docker")
 
-# ===== 3. Find the best run =====
-# Sort runs by F1-score in descending order.
-runs = mlflow.search_runs(
-    experiment_names=["churn-prediction"],
-    order_by=["metrics.f1 DESC"]
-)
+# ===== 3. Read and prepare the data =====
+df = pd.read_csv("churn_data.csv")
+# get_dummies: turn the text "abonnement" into 0/1 columns
+X = pd.get_dummies(df.drop(columns=["churn"]), columns=["abonnement"])
+y = df["churn"]
 
-# Check that at least one run exists.
-if runs.empty:
-    raise ValueError(
-        "No runs found for the experiment 'churn-prediction'."
+# ===== 4. Train the model =====
+model = RandomForestClassifier(n_estimators=100, random_state=42)
+model.fit(X, y)
+
+# ===== 5. Register the model in the server's Registry =====
+# registered_model_name: name in the catalog (created if it does not exist)
+# serialization_format: same format as in the previous labs
+with mlflow.start_run():
+    mlflow.sklearn.log_model(
+        model,
+        name="model",
+        registered_model_name="churn-model",
+        serialization_format="cloudpickle",
     )
 
-# Select the run with the highest F1-score.
-best = runs.iloc[0]
-run_id = best["run_id"]
-
-print(
-    "Best run:",
-    best.get("tags.mlflow.runName", "Unnamed run"),
-    "| ID:",
-    run_id[:8],
-    "..."
-)
-
-# ===== 4. Register the best model =====
-# The model must have been logged under the artifact path "model".
-model_uri = f"runs:/{run_id}/model"
-
-result = mlflow.register_model(
-    model_uri=model_uri,
-    name="churn-model"
-)
-
-print(
-    "Model registered: churn-model | Version:",
-    result.version
-)
-
-# ===== 5. Assign the 'champion' alias =====
+# ===== 6. Set the "champion" alias on the created version =====
 client = MlflowClient()
-
-client.set_registered_model_alias(
-    name="churn-model",
-    alias="champion",
-    version=result.version
-)
-
-print(
-    f"Alias 'champion' -> version {result.version}"
-)
+version = client.search_model_versions("name='churn-model'")[0].version
+client.set_registered_model_alias("churn-model", "champion", version)
+print(f"Version {version} of churn-model registered with the champion alias")

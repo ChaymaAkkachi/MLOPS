@@ -1,71 +1,54 @@
+# ===== 1. Prepare the environment BEFORE importing the application =====
+import os
 
-# ===== 1. Import the libraries =====
-import requests
+# app.py reads MODEL_URI at import time: we point it to the "model" folder
+os.environ["MODEL_URI"] = "model"
 
-URL = "http://localhost:8000"
+from fastapi.testclient import TestClient  # fake HTTP client, no server or port
+from app import app
 
-# ===== 2. Check whether the API is alive =====
-try:
-    r = requests.get(URL + "/health", timeout=5)
-    print("GET /health ->", r.status_code, r.json())
+client = TestClient(app)
 
-    # ===== 3. Test customer 1: low usage and low seniority =====
-    customer = {
-        "age": 35,
-        "salaire": 2500,
-        "abonnement": "Standard",
-        "anciennete": 1,
-        "consommation": 10
-    }
+# A typical client, reused by several tests
+CUSTOMER = {
+    "age": 35,
+    "salary": 2500,
+    "subscription": "Standard",
+    "tenure": 1,
+    "usage": 10,
+}
 
-    r = requests.post(
-        URL + "/predict",
-        json=customer,
-        timeout=10
+
+# ===== 2. The tests: each test_... function is run by pytest =====
+# assert: if the condition is false, the test fails and the pipeline turns red
+def test_health():
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_at_risk_customer_leaves():
+    # low usage and low tenure: the model must predict a departure
+    response = client.post("/predict", json=CUSTOMER)
+    assert response.status_code == 200
+    assert response.json()["churn"] == 1
+
+
+def test_loyal_customer_stays():
+    loyal = dict(
+        CUSTOMER,
+        age=50,
+        salary=4000,
+        subscription="Premium",
+        tenure=10,
+        usage=80,
     )
-    print("POST /predict (customer 1) ->", r.status_code, r.json())
+    response = client.post("/predict", json=loyal)
+    assert response.status_code == 200
+    assert response.json()["churn"] == 0
 
-    # ===== 4. Test customer 2: high usage and high seniority =====
-    customer2 = {
-        "age": 50,
-        "salaire": 4000,
-        "abonnement": "Premium",
-        "anciennete": 10,
-        "consommation": 80
-    }
 
-    r = requests.post(
-        URL + "/predict",
-        json=customer2,
-        timeout=10
-    )
-    print("POST /predict (customer 2) ->", r.status_code, r.json())
-
-    # ===== 5. Deliberately test invalid data =====
-    # The age must be an integer, not the text "abc".
-    bad = dict(customer, age="abc")
-
-    r = requests.post(
-        URL + "/predict",
-        json=bad,
-        timeout=10
-    )
-
-    print("POST /predict (age='abc') ->", r.status_code)
-
-    # Display the validation error returned by FastAPI.
-    error = r.json()
-
-    if "detail" in error:
-        if isinstance(error["detail"], list):
-            print("Message:", error["detail"][0]["msg"])
-        else:
-            print("Message:", error["detail"])
-    else:
-        print("Response:", error)
-
-except requests.exceptions.ConnectionError:
-    print("Error: Cannot connect to the API. Start the FastAPI server first.")
-
-except requests.exceptions.Timeout:
-    print("Error: The API request timed out.")
+def test_invalid_data_rejected():
+    invalid = dict(CUSTOMER, age="abc")
+    response = client.post("/predict", json=invalid)
+    assert response.status_code == 422  # 422: invalid data

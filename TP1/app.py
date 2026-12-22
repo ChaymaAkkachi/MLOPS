@@ -26,22 +26,22 @@ print(f"Model loaded from: {MODEL_URI}")
 # ===== 5. Describe the expected data (validated automatically) =====
 class Customer(BaseModel):
     age: int  # integer
-    salary: float  # decimal number
-    subscription: Literal["Basic", "Standard", "Premium"]  # 3 possible values
-    tenure: float
-    usage: float
+    salaire: float  # decimal number
+    abonnement: Literal["Basic", "Standard", "Premium"]  # 3 possible values
+    anciennete: float
+    consommation: float
 
 # ===== 6. /health route: check that the API is alive =====
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ko"}
 
 # ===== 7. /predict route: receive a customer, return the prediction =====
 @app.post("/predict")
 def predict(customer: Customer):
     # a) turn the received customer into a one-row table
     row = pd.DataFrame([customer.model_dump()])
-    # b) turn the "subscription" text into 0/1 columns, as in training
+    # b) turn the "abonnement" text into 0/1 columns, as in training
     row = pd.get_dummies(row)
     # c) keep the model's columns, in the right order; missing ones are 0
     row = row.reindex(columns=model.feature_names_in_, fill_value=0)
